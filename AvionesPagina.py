@@ -234,9 +234,7 @@ with tab_tiempo:
         fig.update_traces(hovertemplate="Año: %{x}<br>Incidentes: %{y:,}<extra></extra>")
 
     elif vista_tiempo == "Barras por mes (%)":
-        meses_num = pd.to_numeric(df_f["INCIDENT_MONTH"], errors="coerce").dropna().astype(int)
-        meses_num = meses_num[meses_num.between(1, 12)]
-        por_mes = meses_num.value_counts().sort_index().reset_index()
+        por_mes = df_f["INCIDENT_MONTH"].dropna().astype(int).value_counts().sort_index().reset_index()
         por_mes.columns = ["Mes_num", "Incidentes"]
         por_mes["Mes"] = por_mes["Mes_num"].map(lambda m: MESES[m - 1])
         por_mes["%"] = (por_mes["Incidentes"] / por_mes["Incidentes"].sum() * 100).round(1)
@@ -250,7 +248,7 @@ with tab_tiempo:
         )
         fig.update_traces(
             hovertemplate="Mes: %{x}<br>Incidentes: %{y:,}<br>% del total: %{customdata[0]}%<extra></extra>"
-      
+        )
 
     elif vista_tiempo == "Mapa de calor (Año x Mes)":
         tabla_hm = pd.crosstab(df_f["INCIDENT_YEAR"], df_f["INCIDENT_MONTH"].dropna().astype(int))
