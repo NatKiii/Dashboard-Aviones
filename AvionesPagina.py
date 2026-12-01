@@ -221,97 +221,121 @@ with tab_tiempo:
         key="btn_tiempo",
     )
 
+    fig = None
+
     if vista_tiempo == "Línea por año":
-        d_anio = df_f["INCIDENT_YEAR"].value_counts().sort_index().reset_index()
+        d_anio = df_f["INCIDENT_YEAR"].dropna().value_counts().sort_index().reset_index()
         d_anio.columns = ["Año", "Incidentes"]
-        fig = px.line(d_anio, x="Año", y="Incidentes", markers=True, title="Incidentes por año")
-        fig.update_traces(hovertemplate="Año: %{x}<br>Incidentes: %{y:,}<extra></extra>")
+        if not d_anio.empty:
+            fig = px.line(d_anio, x="Año", y="Incidentes", markers=True, title="Incidentes por año")
+            fig.update_traces(hovertemplate="Año: %{x}<br>Incidentes: %{y:,}<extra></extra>")
 
     elif vista_tiempo == "Barras por año":
-        d_anio = df_f["INCIDENT_YEAR"].value_counts().sort_index().reset_index()
+        d_anio = df_f["INCIDENT_YEAR"].dropna().value_counts().sort_index().reset_index()
         d_anio.columns = ["Año", "Incidentes"]
-        fig = px.bar(d_anio, x="Año", y="Incidentes", text="Incidentes", title="Incidentes por año (barras)")
-        fig.update_traces(hovertemplate="Año: %{x}<br>Incidentes: %{y:,}<extra></extra>")
+        if not d_anio.empty:
+            fig = px.bar(d_anio, x="Año", y="Incidentes", text="Incidentes", title="Incidentes por año (barras)")
+            fig.update_traces(hovertemplate="Año: %{x}<br>Incidentes: %{y:,}<extra></extra>")
 
     elif vista_tiempo == "Barras por mes (%)":
-        por_mes = df_f["INCIDENT_MONTH"].dropna().astype(int).value_counts().sort_index().reset_index()
+        meses_num = pd.to_numeric(df_f["INCIDENT_MONTH"], errors="coerce").dropna().astype(int)
+        meses_num = meses_num[meses_num.between(1, 12)]
+        por_mes = meses_num.value_counts().sort_index().reset_index()
         por_mes.columns = ["Mes_num", "Incidentes"]
-        por_mes["Mes"] = por_mes["Mes_num"].map(lambda m: MESES[m - 1])
-        por_mes["%"] = (por_mes["Incidentes"] / por_mes["Incidentes"].sum() * 100).round(1)
-        fig = px.bar(
-            por_mes,
-            x="Mes",
-            y="Incidentes",
-            text="%",
-            hover_data=["%"],
-            title="Incidentes por mes (texto = % del total)",
-        )
-        fig.update_traces(
-            hovertemplate="Mes: %{x}<br>Incidentes: %{y:,}<br>% del total: %{customdata[0]}%<extra></extra>"
-        )
+        if not por_mes.empty and por_mes["Incidentes"].sum() > 0:
+            por_mes["Mes"] = por_mes["Mes_num"].map(lambda m: MESES[m - 1])
+            por_mes["%"] = (por_mes["Incidentes"] / por_mes["Incidentes"].sum() * 100).round(1)
+            fig = px.bar(
+                por_mes,
+                x="Mes",
+                y="Incidentes",
+                text="%",
+                hover_data=["%"],
+                title="Incidentes por mes (texto = % del total)",
+            )
+            fig.update_traces(
+                hovertemplate="Mes: %{x}<br>Incidentes: %{y:,}<br>% del total: %{customdata[0]}%<extra></extra>"
+            )
 
     elif vista_tiempo == "Mapa de calor (Año x Mes)":
-        tabla_hm = pd.crosstab(df_f["INCIDENT_YEAR"], df_f["INCIDENT_MONTH"].dropna().astype(int))
-        tabla_hm = tabla_hm.reindex(columns=range(1, 13), fill_value=0)
-        tabla_hm.columns = MESES
-        fig = px.imshow(
-            tabla_hm,
-            aspect="auto",
-            color_continuous_scale="Reds",
-            labels={"x": "Mes", "y": "Año", "color": "Incidentes"},
-            title="Incidentes por año y mes",
-        )
-        fig.update_traces(hovertemplate="Año: %{y}<br>Mes: %{x}<br>Incidentes: %{z:,}<extra></extra>")
+        meses_hm = pd.to_numeric(df_f["INCIDENT_MONTH"], errors="coerce")
+        mask_hm = df_f["INCIDENT_YEAR"].notna() & meses_hm.between(1, 12)
+        if mask_hm.any():
+            tabla_hm = pd.crosstab(
+                df_f.loc[mask_hm, "INCIDENT_YEAR"],
+                meses_hm.loc[mask_hm].astype(int),
+            )
+            tabla_hm = tabla_hm.reindex(columns=range(1, 13), fill_value=0)
+            tabla_hm.columns = MESES
+            fig = px.imshow(
+                tabla_hm,
+                aspect="auto",
+                color_continuous_scale="Reds",
+                labels={"x": "Mes", "y": "Año", "color": "Incidentes"},
+                title="Incidentes por año y mes",
+            )
+            fig.update_traces(hovertemplate="Año: %{y}<br>Mes: %{x}<br>Incidentes: %{z:,}<extra></extra>")
 
     elif vista_tiempo == "Barras por hora (%)":
-        por_hora = df_f["HORA"].dropna().astype(int).value_counts().sort_index().reset_index()
+        horas_num = pd.to_numeric(df_f["HORA"], errors="coerce").dropna().astype(int)
+        horas_num = horas_num[horas_num.between(0, 23)]
+        por_hora = horas_num.value_counts().sort_index().reset_index()
         por_hora.columns = ["Hora", "Incidentes"]
-        por_hora["%"] = (por_hora["Incidentes"] / por_hora["Incidentes"].sum() * 100).round(1)
-        fig = px.bar(
-            por_hora,
-            x="Hora",
-            y="Incidentes",
-            text="%",
-            hover_data=["%"],
-            title="Incidentes por hora del día (texto = % del total)",
-        )
-        fig.update_xaxes(dtick=1)
-        fig.update_traces(
-            hovertemplate="Hora: %{x}:00<br>Incidentes: %{y:,}<br>% del total: %{customdata[0]}%<extra></extra>"
-        )
+        if not por_hora.empty and por_hora["Incidentes"].sum() > 0:
+            por_hora["%"] = (por_hora["Incidentes"] / por_hora["Incidentes"].sum() * 100).round(1)
+            fig = px.bar(
+                por_hora,
+                x="Hora",
+                y="Incidentes",
+                text="%",
+                hover_data=["%"],
+                title="Incidentes por hora del día (texto = % del total)",
+            )
+            fig.update_xaxes(dtick=1)
+            fig.update_traces(
+                hovertemplate="Hora: %{x}:00<br>Incidentes: %{y:,}<br>% del total: %{customdata[0]}%<extra></extra>"
+            )
 
     elif vista_tiempo == "Momento del día":
         orden_m = list(MOMENTOS.values())
         por_m = df_f["MOMENTO_DIA"].value_counts().reindex(orden_m).fillna(0).astype(int).reset_index()
         por_m.columns = ["Momento del día", "Incidentes"]
-        fig = px.bar(
-            por_m,
-            x="Momento del día",
-            y="Incidentes",
-            text="Incidentes",
-            title="Incidentes según momento del día",
-        )
-        fig.update_traces(hovertemplate="%{x}<br>Incidentes: %{y:,}<extra></extra>")
+        if por_m["Incidentes"].sum() > 0:
+            fig = px.bar(
+                por_m,
+                x="Momento del día",
+                y="Incidentes",
+                text="Incidentes",
+                title="Incidentes según momento del día",
+            )
+            fig.update_traces(hovertemplate="%{x}<br>Incidentes: %{y:,}<extra></extra>")
 
     else:
-        hm_hora_mes = pd.crosstab(
-            df_f["HORA"].dropna().astype(int),
-            df_f["INCIDENT_MONTH"].dropna().astype(int),
-        )
-        hm_hora_mes = hm_hora_mes.reindex(columns=range(1, 13), fill_value=0)
-        hm_hora_mes.columns = MESES
-        fig = px.imshow(
-            hm_hora_mes,
-            aspect="auto",
-            color_continuous_scale="Blues",
-            labels={"x": "Mes", "y": "Hora", "color": "Incidentes"},
-            title="Incidentes por hora y mes",
-        )
-        fig.update_traces(hovertemplate="Hora: %{y}:00<br>Mes: %{x}<br>Incidentes: %{z:,}<extra></extra>")
+        horas_hm = pd.to_numeric(df_f["HORA"], errors="coerce")
+        meses_hm2 = pd.to_numeric(df_f["INCIDENT_MONTH"], errors="coerce")
+        mask_hm2 = horas_hm.between(0, 23) & meses_hm2.between(1, 12)
+        if mask_hm2.any():
+            hm_hora_mes = pd.crosstab(
+                horas_hm.loc[mask_hm2].astype(int),
+                meses_hm2.loc[mask_hm2].astype(int),
+            )
+            hm_hora_mes = hm_hora_mes.reindex(columns=range(1, 13), fill_value=0)
+            hm_hora_mes.columns = MESES
+            fig = px.imshow(
+                hm_hora_mes,
+                aspect="auto",
+                color_continuous_scale="Blues",
+                labels={"x": "Mes", "y": "Hora", "color": "Incidentes"},
+                title="Incidentes por hora y mes",
+            )
+            fig.update_traces(hovertemplate="Hora: %{y}:00<br>Mes: %{x}<br>Incidentes: %{z:,}<extra></extra>")
 
-    fig.update_layout(hovermode="closest")
-    st.plotly_chart(fig, use_container_width=True)
-
+    if fig is not None:
+        fig.update_layout(hovermode="closest")
+        st.plotly_chart(fig, use_container_width=True)
+    else:
+        st.info("No hay suficientes datos válidos para esta vista con los filtros actuales.")
+        
 with tab_fase_av:
     vista_fase = st.segmented_control(
         "Elige el gráfico de fases o aeronaves",
